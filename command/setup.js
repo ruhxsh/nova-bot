@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, ChannelType, PermissionFlagsBits: P, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, ChannelType, PermissionFlagsBits: P, MessageFlags } = require('discord.js');
 const db = require('../lib/db');
 const { embed, hud } = require('../lib/theme');
 
@@ -70,9 +70,9 @@ module.exports = {
       T.category = cat.id; T.logs = i.options.getChannel('logs')?.id || g.logChannel; db.save();
       const e = embed('SUPPORT TERMINAL | مركز الدعم',
         hud('◤ OPEN A SECURE CHANNEL ◢', 34) +
-        '**EN** — Need help, have a question, or want to report something? Press the button below and a private channel will be opened with our team.\n\n' +
-        '**AR** — هل تحتاج مساعدة أو لديك استفسار أو بلاغ؟ اضغط الزر بالأسفل وسيتم فتح قناة خاصة مع فريقنا.');
-      await panelCh.send({ embeds: [e], components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('tk:open').setLabel('Open Ticket | فتح تذكرة').setEmoji('🎫').setStyle(ButtonStyle.Primary))] });
+        '**EN** — Need help, have a question, or want to report something? Pick a category below and fill in the short form. A private channel will be opened with our team.\n\n' +
+        '**AR** — هل تحتاج مساعدة أو لديك استفسار أو بلاغ؟ اختر القسم من القائمة بالأسفل واملأ النموذج القصير، وسيتم فتح قناة خاصة مع فريقنا.');
+      await panelCh.send({ embeds: [e], components: [require('./tickets').panelRow()] });
       return i.editReply(`✅ Ticket panel posted in ${panelCh}.`);
     }
   },
