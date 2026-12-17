@@ -43,7 +43,7 @@ client.on(Events.InteractionCreate, async (i) => {
 const NAMES = (process.env.BOT_NAMES || process.env.BOT_NAME || 'nova').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 function promptFrom(msg) {
   const c = msg.content.trim();
-  if (!msg.guild) return c; // DMs: always answer
+  if (!msg.guild) return c; // DMs: always answer, no name needed
   if (msg.mentions.has(client.user, { ignoreEveryone: true, ignoreRoles: true })) return c.replace(/<@!?\d+>/g, '').trim() || '?';
   const low = c.toLowerCase();
   for (const n of NAMES) {
@@ -58,11 +58,24 @@ client.on(Events.MessageCreate, async (msg) => {
   if (msg.guild && (await counting(msg))) return;
   const prompt = promptFrom(msg);
   if (!prompt) return;
+  const dm = !msg.guild;
   try {
     await msg.channel.sendTyping();
     const text = prompt === '?' ? 'Say hi and ask how you can help (same language as my message: ' + msg.content + ')' : prompt;
-    const out = await ai.ask(`${msg.channelId}:${msg.author.id}`, text);
-    for (const part of ai.chunk(out)) await msg.reply({ content: part, allowedMentions: { parse: [], repliedUser: false } });
+    const out = await ai.ask(`${msg.channelId}:${msg.author.id}`, text, { dm, name: msg.author.displayName });
+
+    if (dm) {
+      // text like a person: split into a few short messages with a typing pause
+      const parts = out.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 1 && parts.length <= 4) {
+        for (let n = 0; n < parts.length; n++) {
+          if (n > 0) { await msg.channel.sendTyping(); await new Promise((r) => setTimeout(r, Math.min(2500, 600 + parts[n].length * 20))); }
+          await msg.channel.send(parts[n].slice(0, 1990));
+        }
+      } else for (const part of ai.chunk(out)) await msg.channel.send(part);
+    } else {
+      for (const part of ai.chunk(out)) await msg.reply({ content: part, allowedMentions: { parse: [], repliedUser: false } });
+    }
   } catch (e) { console.error(e); }
 });
 
