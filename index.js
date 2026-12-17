@@ -28,7 +28,7 @@ client.once(Events.ClientReady, async () => {
 client.on(Events.InteractionCreate, async (i) => {
   try {
     if (i.isChatInputCommand()) await cmds.get(i.commandName)?.execute(i, client);
-    else if (i.isButton() || i.isStringSelectMenu()) {
+    else if (i.isButton() || i.isStringSelectMenu() || i.isModalSubmit()) {
       const m = mods.find((m) => m.prefix && i.customId.startsWith(m.prefix));
       if (m) await m.component(i, client);
     }
