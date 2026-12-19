@@ -120,8 +120,7 @@ const games = new Map();
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const SYM = [['▲', ButtonStyle.Danger], ['●', ButtonStyle.Success], ['■', ButtonStyle.Primary], ['◆', ButtonStyle.Secondary]];
 const RPS = ['🪨', '📄', '✂️'];
-const NB = (i) => { const r = Math.floor(i / 3), c = i % 3, o = [i]; if (r > 0) o.push(i - 3); if (r < 2) o.push(i + 3); if (c > 0) o.push(i - 1); if (c < 2) o.push(i + 1); return o; };
-const press = (on, i) => NB(i).forEach((j) => { on[j] = !on[j]; });
+const ICONS = ['🔋', '⚡', '🔌', '💡', '🧲', '🌀'];
 const winLine = (b, m) => LINES.find((l) => l.every((i) => b[i] === m));
 function petMove(b) {
   const free = b.map((v, i) => (v ? null : i)).filter((v) => v !== null);
@@ -132,7 +131,7 @@ function petMove(b) {
 const INIT = {
   seq: () => ({ seq: Array.from({ length: 4 }, () => Math.floor(Math.random() * 4)), step: 0, phase: 'show' }),
   ttt: () => ({ b: Array(9).fill(0) }),
-  lights: () => { const on = Array(9).fill(true); const cells = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => Math.random() - 0.5).slice(0, 5); cells.forEach((c) => press(on, c)); if (on.every(Boolean)) press(on, 4); return { on, moves: 0 }; },
+  mem: () => ({ cards: [...ICONS, ...ICONS].sort(() => Math.random() - 0.5), matched: Array(12).fill(false), first: null, moves: 0, pend: null, lock: false }),
   rps: () => ({ p: 0, c: 0, log: '' }),
 };
 const MOVE = {
@@ -149,7 +148,13 @@ const MOVE = {
     w = winLine(st.b, 2); if (w) { st.result = 'lose'; st.line = w; return; }
     if (st.b.every(Boolean)) st.result = 'draw';
   },
-  lights(st, a) { press(st.on, a); st.moves++; if (st.on.every(Boolean)) st.result = 'win'; },
+  mem(st, a) {
+    if (st.lock || st.matched[a] || st.first === a) return;
+    if (st.first === null) { st.first = a; return; }
+    st.moves++; const f = st.first;
+    if (st.cards[f] === st.cards[a]) { st.matched[f] = st.matched[a] = true; st.first = null; if (st.matched.every(Boolean)) st.result = 'win'; }
+    else { st.pend = [f, a]; st.lock = true; }
+  },
   rps(st, m) {
     const c = Math.floor(Math.random() * 3);
     if (c === m) st.log = `${RPS[m]} vs ${RPS[c]} → TIE`;
@@ -157,8 +162,8 @@ const MOVE = {
     if (st.p >= 2) st.result = 'win'; else if (st.c >= 2) st.result = 'lose';
   },
 };
-const TITLES = { seq: ['NUTRIENT SEQUENCE', 'تسلسل التغذية'], ttt: ['HOLO TIC-TAC-TOE', 'إكس أو هولوغرام'], lights: ['POWER GRID', 'شبكة الطاقة'], rps: ['SYNC DUEL', 'مبارزة التزامن'] };
-const START_NOTE = { seq: ['Memorize the nutrient code, then repeat it!', 'احفظ رمز الغذاء ثم كرّره!'], ttt: ['Get three in a row to beat your pet!', 'كوّن ثلاثة في صف لتهزم رفيقك!'], lights: ['Light up every cell. Pressing a cell flips it and its neighbors.', 'أضئ كل الخلايا. الضغط على خلية يقلبها ويقلب جيرانها.'], rps: ['Best of 3. First to 2 wins!', 'الأفضل من 3. أول من يفوز مرتين!'] };
+const TITLES = { seq: ['NUTRIENT SEQUENCE', 'تسلسل التغذية'], ttt: ['HOLO TIC-TAC-TOE', 'إكس أو هولوغرام'], mem: ['DATA CORE MATCH', 'مطابقة خلايا الطاقة'], rps: ['SYNC DUEL', 'مبارزة التزامن'] };
+const START_NOTE = { seq: ['Memorize the nutrient code, then repeat it!', 'احفظ رمز الغذاء ثم كرّره!'], ttt: ['Get three in a row to beat your pet!', 'كوّن ثلاثة في صف لتهزم رفيقك!'], mem: ['Flip two cards at a time and match all the energy-cell pairs. Fewer moves = bonus coins!', 'اقلب بطاقتين في كل مرة وطابق كل أزواج خلايا الطاقة. حركات أقل = عملات إضافية!'], rps: ['Best of 3. First to 2 wins!', 'الأفضل من 3. أول من يفوز مرتين!'] };
 
 function settle(g, p, lang) {
   const r = g.st.result; let d, text;
@@ -168,7 +173,7 @@ function settle(g, p, lang) {
     else if (r === 'draw') { d = { happy: 14, sleep: -4, bond: 2, xp: 6, coins: 4 }; text = L(lang, 'A draw. Fun anyway!', 'تعادل. ممتع على أي حال!'); }
     else { d = { happy: 6, bond: 1, xp: 3 }; text = L(lang, 'Your pet won this round! 😼', 'فاز رفيقك هذه الجولة! 😼'); }
   }
-  if (g.kind === 'lights') { if (r === 'win') { d = { sleep: 55, hunger: -5, xp: 10, coins: 10 + (g.st.moves <= 10 ? 5 : 0) }; text = L(lang, `Power restored in ${g.st.moves} moves! 🔋`, `عادت الطاقة في ${g.st.moves} حركة! 🔋`); } }
+  if (g.kind === 'mem') { if (r === 'win') { d = { sleep: 55, hunger: -5, xp: 10, coins: 10 + (g.st.moves <= 9 ? 5 : 0) }; text = L(lang, `All cells matched in ${g.st.moves} moves! 🔋`, `تمت مطابقة كل الخلايا في ${g.st.moves} حركة! 🔋`); } }
   if (g.kind === 'rps') {
     if (r === 'win') { d = { happy: 18, bond: 10, xp: 10, coins: 8 }; text = L(lang, 'Sync duel won! Bond strengthened 💠', 'فزت بالمبارزة! تقوّى الارتباط 💠'); }
     else { d = { happy: 6, bond: 3, xp: 3 }; text = L(lang, 'Lost the duel, but you bonded 💞', 'خسرت المبارزة، لكنكما اقتربتما 💞'); }
@@ -197,9 +202,13 @@ function gameView(g, p, lang, uid) {
       return btn(i, null, v === 1 ? '❌' : v === 2 ? '⭕' : '▫️', inLine ? ButtonStyle.Success : v === 1 ? ButtonStyle.Primary : v === 2 ? ButtonStyle.Danger : ButtonStyle.Secondary, v || ended);
     })));
     rows.push(new ActionRowBuilder().addComponents(tail));
-  } else if (g.kind === 'lights') {
-    body = `${E}[1;36mMOVES ${st.moves}${E}[0m   ${E}[1;33mONLINE ${st.on.filter(Boolean).length}/9${E}[0m`;
-    for (let r = 0; r < 3; r++) rows.push(new ActionRowBuilder().addComponents(...[0, 1, 2].map((c) => { const i = r * 3 + c; return btn(i, null, st.on[i] ? '🟦' : '⬛', st.on[i] ? ButtonStyle.Primary : ButtonStyle.Secondary, ended); })));
+  } else if (g.kind === 'mem') {
+    const matchedPairs = st.matched.filter(Boolean).length / 2;
+    body = `${E}[1;36mMOVES ${st.moves}${E}[0m   ${E}[1;33mPAIRS ${matchedPairs}/6${E}[0m`;
+    for (let r = 0; r < 3; r++) rows.push(new ActionRowBuilder().addComponents(...[0, 1, 2, 3].map((c) => {
+      const i = r * 4 + c, up = st.matched[i] || st.first === i || st.pend?.includes(i) || ended;
+      return btn(i, null, up ? st.cards[i] : '❔', st.matched[i] ? ButtonStyle.Success : up ? (st.pend ? ButtonStyle.Danger : ButtonStyle.Primary) : ButtonStyle.Secondary, st.matched[i] || ended || st.lock);
+    })));
     rows.push(new ActionRowBuilder().addComponents(tail));
   } else {
     body = `${E}[1;37mYOU ${st.p}  ▸  ${st.c} ${p.name.toUpperCase()}${E}[0m${st.log ? `\n${E}[0;37m${st.log}${E}[0m` : ''}`;
@@ -260,14 +269,20 @@ module.exports = {
     if (act === 'gm') {
       const g = games.get(mid);
       if (!g || g.uid !== uid) return i.update(upd(main(p, lang, uid, L(lang, 'Mission expired.', 'انتهت المهمة.'))));
-      if (g.st.result) return i.deferUpdate();
+      if (g.st.result || g.st.lock) return i.deferUpdate();
       MOVE[g.kind](g.st, +arg);
       if (g.st.result) g.endNote = settle(g, p, lang);
-      return i.update(upd(gameView(g, p, lang, uid)));
+      await i.update(upd(gameView(g, p, lang, uid)));
+      if (g.st.pend) { // wrong pair: show both cards for a moment, then flip them back
+        await sleepMs(1100);
+        g.st.pend = null; g.st.lock = false; g.st.first = null;
+        if (games.get(mid) === g) await i.editReply(upd(gameView(g, p, lang, uid))).catch(() => {});
+      }
+      return;
     }
 
     // start a mini-game from the main panel
-    const kind = { feed: 'seq', play: 'ttt', sleep: 'lights', cuddle: 'rps' }[act];
+    const kind = { feed: 'seq', play: 'ttt', sleep: 'mem', cuddle: 'rps' }[act];
     if (!kind) return;
     let blocked = null;
     if (act === 'feed' && p.hunger > 90) blocked = L(lang, `${p.name}'s tank is full. 🤢`, `${p.name} شبعان تماماً. 🤢`);
