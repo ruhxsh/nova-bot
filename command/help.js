@@ -26,7 +26,7 @@ module.exports = {
         '`/تشغيل` `/ايقاف_مؤقت` `/استئناف` `/تخطي` `/ايقاف` `/قائمة` `/صوت` `/الان` `/تكرار` `/خلط` `/قوائمي`') },
       { name: L(lang, '🎮 Games', '🎮 الألعاب'), value: L(lang,
         '`/game hangman` `/game flag` `/game place` `/game logo` `/game mines`', '`/لعبة hangman` `/لعبة flag` `/لعبة place` `/لعبة logo` `/لعبة mines`') },
-      { name: L(lang, '🐾 Pets', '🐾 الحيوانات'), value: L(lang, '`/pet` adopt a dragon, cat, dog, fish… feed, play & put it to sleep.', '`/حيوان` تبنَّ تنيناً أو قطة أو كلباً أو سمكة… أطعمه والعب معه ونوّمه.') },
+      { name: L(lang, '🐾 Pets', '🐾 الحيوانات'), value: L(lang, '`/pet adopt` pick from 25 animals · `/mypet` play mini-games, earn coins & style your pet · `/pet refresh` start over.', '`/حيوان adopt` اختر من 25 حيواناً · `/حيواني` العب الألعاب واكسب العملات وزيّن حيوانك · `/حيوان refresh` ابدأ من جديد.') },
     );
     await i.reply({ embeds: [e] });
   },
