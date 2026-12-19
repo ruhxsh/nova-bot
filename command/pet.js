@@ -12,9 +12,12 @@ const TYPES = {
   octopus: ['🐙', 'Octopus', 'أخطبوط'], parrot: ['🦜', 'Parrot', 'ببغاء'], tiger: ['🐯', 'Tiger', 'نمر'], monkey: ['🐵', 'Monkey', 'قرد'],
   koala: ['🐨', 'Koala', 'كوالا'], dino: ['🦖', 'Dinosaur', 'ديناصور'], phoenix: ['🔥', 'Phoenix', 'عنقاء'], bat: ['🦇', 'Bat', 'خفاش'], snail: ['🐌', 'Snail', 'حلزون'],
 };
-const data = bi('pet', 'حيوان', 'Adopt & care for your virtual pet', 'تبنَّ حيوانك الافتراضي واعتنِ به', (b) => b
-  .addStringOption((o) => o.setName('type').setDescription('Animal | الحيوان').addChoices(...Object.entries(TYPES).map(([k, v]) => ({ name: `${v[1]} | ${v[2]}`, value: k }))))
-  .addStringOption((o) => o.setName('name').setDescription('Pet name | اسم الحيوان').setMaxLength(20)));
+const petCmd = bi('pet', 'حيوان', 'Adopt a pet or start over', 'تبنَّ حيواناً أو ابدأ من جديد', (b) => b
+  .addSubcommand((s) => s.setName('adopt').setDescription('Browse the animals and adopt your pet | تصفّح الحيوانات وتبنَّ حيوانك'))
+  .addSubcommand((s) => s.setName('refresh').setDescription('Start over with a new pet | ابدأ من جديد بحيوان جديد')));
+const myCmd = bi('mypet', 'حيواني', 'Open your pet and play with it', 'افتح حيوانك والعب معه', (b) => b
+  .addStringOption((o) => o.setName('name').setDescription('Rename your pet | غيّر اسم حيوانك').setMaxLength(20)));
+const data = [...petCmd, ...myCmd];
 
 // ---------- customization catalog ----------
 const LABELS = {
@@ -222,27 +225,79 @@ function gameView(g, p, lang, uid) {
 }
 
 // ---------- commands ----------
+const adoptView = (uid, lang, type) => {
+  const t = TYPES[type];
+  const hud = '```ansi\n' + `${E}[1;34m◤ COMPANION SCAN${t ? ` ▸ ${t[1].toUpperCase()}` : ''} ◢${E}[0m\n` +
+    (t ? `${E}[1;37mSPECIES${E}[0m ${L(lang, t[1], t[2])} ${t[0]}\n${E}[0;37m${L(lang, 'Customizable: color, outfit, backdrop', 'قابل للتخصيص: اللون والزي والخلفية')}${E}[0m`
+      : `${E}[0;37m${L(lang, 'No unit selected. Open the list to preview.', 'لم يتم اختيار وحدة. افتح القائمة للمعاينة.')}${E}[0m`) + '\n```';
+  const e = embed(L(lang, 'COMPANION LAB', 'مختبر الرفقاء'), `${hud}${L(lang, '⬇️ Open the dropdown to preview an animal, then press **Pick Pet**.', '⬇️ افتح القائمة لمعاينة حيوان، ثم اضغط **اختيار الحيوان**.')}`);
+  const menu = new StringSelectMenuBuilder().setCustomId(`pet:preview:${uid}:${lang}`).setPlaceholder(L(lang, '🐾 Browse animals…', '🐾 تصفّح الحيوانات…'))
+    .addOptions(Object.entries(TYPES).map(([k, v]) => ({ label: L(lang, v[1], v[2]), value: k, emoji: v[0], default: k === type })));
+  const pick = new ButtonBuilder().setCustomId(`pet:pick:${uid}:${lang}:${type || 'none'}`).setLabel(L(lang, 'PICK PET', 'اختيار الحيوان')).setEmoji('✅').setStyle(ButtonStyle.Success).setDisabled(!t);
+  const out = { embeds: [e], components: [new ActionRowBuilder().addComponents(menu), new ActionRowBuilder().addComponents(pick)] };
+  if (t) {
+    const name = `pet_${Date.now()}.png`;
+    out.files = [new AttachmentBuilder(sprite.render({ type, look: {}, mood: 'happy' }), { name })];
+    e.setImage(`attachment://${name}`);
+  }
+  return out;
+};
+const hatch = (lang, p) => L(lang, `⚡ Link established. ${p.name} is online!`, `⚡ تم الاتصال. ${p.name} متصل!`);
+const eph = { flags: MessageFlags.Ephemeral };
+
 module.exports = {
   data, prefix: 'pet:',
   async execute(i) {
-    const lang = langOf(i), u = db.user(i.user.id), type = i.options.getString('type'), name = i.options.getString('name');
-    const hatch = (p) => L(lang, `⚡ Link established. ${p.name} is online!`, `⚡ تم الاتصال. ${p.name} متصل!`);
-    if (!u.pet) {
-      if (type) { const p = adopt(i.user.id, type, name); return i.reply(main(p, lang, i.user.id, hatch(p))); }
-      const menu = new StringSelectMenuBuilder().setCustomId(`pet:adopt:${i.user.id}:${lang}`).setPlaceholder(L(lang, 'Select a companion…', 'اختر رفيقك…'))
-        .addOptions(Object.entries(TYPES).map(([k, v]) => ({ label: L(lang, v[1], v[2]), value: k, emoji: v[0] })));
-      return i.reply({ embeds: [embed(L(lang, 'COMPANION LAB', 'مختبر الرفقاء'), '```ansi\n' + `${E}[1;34m◤ SELECT A COMPANION ◢${E}[0m\n${E}[0;37mNo link detected. Choose a unit to initialize.${E}[0m` + '\n```')], components: [new ActionRowBuilder().addComponents(menu)] });
+    const lang = langOf(i), u = db.user(i.user.id), uid = i.user.id;
+    const isMy = i.commandName === 'mypet' || i.commandName === 'حيواني';
+
+    if (isMy) {
+      if (!u.pet) return i.reply({ content: L(lang, 'You don\'t have a pet yet. Use `/pet adopt` to get one!', 'ليس لديك حيوان بعد. استخدم `/حيوان adopt` لتحصل على واحد!'), ...eph });
+      fix(u.pet);
+      const name = i.options.getString('name');
+      if (name) u.pet.name = name;
+      db.save();
+      return i.reply(main(u.pet, lang, uid, name ? L(lang, '✏️ Designation updated.', '✏️ تم تحديث الاسم.') : null));
     }
-    fix(u.pet);
-    if (name) u.pet.name = name;
-    db.save();
-    return i.reply(main(u.pet, lang, i.user.id, name ? L(lang, '✏️ Designation updated.', '✏️ تم تحديث الاسم.') : null));
+
+    const sub = i.options.getSubcommand();
+    if (sub === 'adopt') {
+      if (u.pet) return i.reply({ content: L(lang, `You already have **${u.pet.name}**! Use \`/mypet\` to play with it, or \`/pet refresh\` to start over.`, `لديك **${u.pet.name}** بالفعل! استخدم \`/حيواني\` للعب معه، أو \`/حيوان refresh\` للبدء من جديد.`), ...eph });
+      return i.reply(adoptView(uid, lang, null));
+    }
+    if (sub === 'refresh') {
+      if (!u.pet) return i.reply({ content: L(lang, 'You don\'t have a pet yet. Use `/pet adopt` first.', 'ليس لديك حيوان بعد. استخدم `/حيوان adopt` أولاً.'), ...eph });
+      fix(u.pet);
+      const lvl = Math.floor(u.pet.xp / 100) + 1;
+      return i.reply({
+        embeds: [embed(L(lang, 'START OVER?', 'البدء من جديد؟'), L(lang,
+          `This will **permanently delete ${u.pet.name}** (Level ${lvl}, ${u.pet.coins} 🪙, and all outfits you bought) so you can adopt a new pet.\n\nThis can't be undone.`,
+          `سيتم **حذف ${u.pet.name} نهائياً** (المستوى ${lvl}، ${u.pet.coins} 🪙، وكل ما اشتريته) لتتبنى حيواناً جديداً.\n\nلا يمكن التراجع عن ذلك.`), COLORS.bad)],
+        components: [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(`pet:rfyes:${uid}:${lang}`).setLabel(L(lang, 'DELETE & START OVER', 'احذف وابدأ من جديد')).setEmoji('♻️').setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId(`pet:rfno:${uid}:${lang}`).setLabel(L(lang, 'KEEP MY PET', 'احتفظ بحيواني')).setEmoji('💠').setStyle(ButtonStyle.Secondary))],
+      });
+    }
   },
 
   async component(i) {
     const [, act, uid, lang, arg] = i.customId.split(':');
     if (i.user.id !== uid) return i.reply({ content: L(lang, 'Access denied: this isn\'t your companion. Use /pet.', 'مرفوض: هذا ليس رفيقك. استخدم /حيوان.'), flags: MessageFlags.Ephemeral });
-    if (act === 'adopt') { const p = adopt(uid, i.values[0]); return i.update(upd(main(p, lang, uid, L(lang, `⚡ Link established. ${p.name} is online!`, `⚡ تم الاتصال. ${p.name} متصل!`)))); }
+    if (act === 'adopt' || act === 'preview') { // dropdown: preview the chosen animal
+      const have = db.user(uid).pet; if (have) return i.update(upd(main(fix(have), lang, uid)));
+      return i.update(upd(adoptView(uid, lang, i.values[0])));
+    }
+    if (act === 'pick') { // button: adopt the previewed animal
+      const have = db.user(uid).pet; if (have) return i.update(upd(main(fix(have), lang, uid)));
+      if (!TYPES[arg]) return i.update(upd(adoptView(uid, lang, null)));
+      const p = adopt(uid, arg);
+      return i.update(upd(main(p, lang, uid, hatch(lang, p))));
+    }
+    if (act === 'rfno') return i.update({ content: '', embeds: [embed(L(lang, 'CANCELLED', 'تم الإلغاء'), L(lang, 'Your pet is safe. 💠 Use `/mypet` to keep playing.', 'حيوانك بأمان. 💠 استخدم `/حيواني` لمتابعة اللعب.'))], components: [] });
+    if (act === 'rfyes') {
+      const u = db.user(uid); u.pet = null; db.save();
+      return i.update({ content: '', ...upd(adoptView(uid, lang, null)) });
+    }
     const p = fix(db.user(uid).pet);
     if (!p) return i.update({ content: 'No companion linked.', embeds: [], components: [], attachments: [] });
     tick(p);
